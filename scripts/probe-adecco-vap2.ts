@@ -21,6 +21,13 @@ async function main() {
        FROM prensa.gold_prensa`,
     );
     console.log("STATS gold_prensa:", JSON.stringify(stats.recordset));
+
+    const statsComp = await pool.request().query(
+      `SELECT COUNT(*) AS total, COUNT([cpe_vap]) AS vap_no_null, SUM([cpe_vap]) AS vap_sum,
+              COUNT([reach]) AS reach_no_null, SUM([reach]) AS reach_sum
+       FROM prensa.gold_prensa_competencia`,
+    );
+    console.log("STATS gold_prensa_competencia:", JSON.stringify(statsComp.recordset));
   } finally {
     await pool.close();
     await pauseFabricCapacity();
