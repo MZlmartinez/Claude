@@ -18,6 +18,10 @@
 // - Adecco: FABRIC_SQL_ENDPOINT_ADECCO, FABRIC_DATABASE_ADECCO. Mientras
 //   no existan estos dos secrets, el sync salta a Adecco sin fallar — se
 //   suma solo apenas se configuren, sin tocar este archivo de nuevo.
+// - Cumbres: FABRIC_SQL_ENDPOINT_CUMBRES, FABRIC_DATABASE_CUMBRES (Lakehouse
+//   LH_Cumbres, workspace MOSCU PROD — mismo workspace que Adecco/Decathlon
+//   pero su propio Lakehouse, con su propio SQL analytics endpoint). Mismo
+//   comportamiento: sin estos secrets, el sync la saltea sin fallar.
 
 import { connectFabric } from "../lib/fabric";
 import { ensureFabricCapacityActive, pauseFabricCapacity } from "../lib/fabricCapacity";
@@ -50,6 +54,11 @@ function clientConfigs(): ClientFabricConfig[] {
       slug: "adecco",
       sqlEndpoint: process.env.FABRIC_SQL_ENDPOINT_ADECCO,
       database: process.env.FABRIC_DATABASE_ADECCO,
+    },
+    {
+      slug: "cumbres",
+      sqlEndpoint: process.env.FABRIC_SQL_ENDPOINT_CUMBRES,
+      database: process.env.FABRIC_DATABASE_CUMBRES,
     },
   ];
 }

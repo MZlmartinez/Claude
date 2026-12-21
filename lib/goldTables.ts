@@ -13,7 +13,7 @@
 // gold_influencers_adecco); `sourceTableOverrides` mapea ese nombre
 // destino de vuelta al nombre real en Fabric (sin sufijo, porque ahí cada
 // cliente ya está aislado por tener su propio Lakehouse).
-export type ClientSlug = "deca" | "adecco";
+export type ClientSlug = "deca" | "adecco" | "cumbres";
 
 type ClientGoldConfig = {
   tables: readonly string[];
@@ -193,6 +193,40 @@ const GOLD_CONFIG: Record<ClientSlug, ClientGoldConfig> = {
         "actualizado",
       ],
     },
+  },
+  // Cumbres Chocolates (Instagram @cumbreschocolates): a diferencia de deca
+  // y adecco, acá la tabla gold la armamos nosotros mismos (notebook en
+  // Fabric que llama directo a la Graph API de Meta, ver
+  // Cumbres_IG_ingesta en MOSCU PROD) — no viene de una capa silver externa.
+  // Vive en su propio Lakehouse (LH_Cumbres), schema "instagram".
+  cumbres: {
+    tables: [
+      "gold_instagram_cumbres_cuenta",
+      "gold_instagram_cumbres_posts",
+      "gold_instagram_cumbres_posts_hist",
+      "gold_instagram_cumbres_insights",
+      "gold_instagram_cumbres_comentarios",
+      "gold_instagram_cumbres_stories",
+    ],
+    schemaOverrides: {
+      gold_instagram_cumbres_cuenta: "instagram",
+      gold_instagram_cumbres_posts: "instagram",
+      gold_instagram_cumbres_posts_hist: "instagram",
+      gold_instagram_cumbres_insights: "instagram",
+      gold_instagram_cumbres_comentarios: "instagram",
+      gold_instagram_cumbres_stories: "instagram",
+    },
+    sourceTableOverrides: {
+      gold_instagram_cumbres_cuenta: "ig_cuenta_snapshot",
+      gold_instagram_cumbres_posts: "ig_posts_metricas",
+      gold_instagram_cumbres_posts_hist: "ig_posts_hist",
+      gold_instagram_cumbres_insights: "ig_insights_diarios",
+      gold_instagram_cumbres_comentarios: "ig_comentarios",
+      gold_instagram_cumbres_stories: "ig_stories",
+    },
+    // No hace falta selectColumnsOverrides: las armamos nosotros con tipos
+    // limpios desde el vamos (ver CELDA 6 del notebook), sin el problema de
+    // "id" float que tienen las tablas que vienen de la capa silver externa.
   },
 };
 

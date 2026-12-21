@@ -5,6 +5,8 @@ import { SCHEMA as DECA_SCHEMA } from "@/lib/assistant/clients/deca/schema";
 import { CONVENTIONS as DECA_CONVENTIONS } from "@/lib/assistant/clients/deca/conventions";
 import { SCHEMA as ADECCO_SCHEMA } from "@/lib/assistant/clients/adecco/schema";
 import { CONVENTIONS as ADECCO_CONVENTIONS } from "@/lib/assistant/clients/adecco/conventions";
+import { SCHEMA as CUMBRES_SCHEMA } from "@/lib/assistant/clients/cumbres/schema";
+import { CONVENTIONS as CUMBRES_CONVENTIONS } from "@/lib/assistant/clients/cumbres/conventions";
 import { runAssistantQuery } from "@/lib/supabase/readonlyPg";
 import { getClientSlugForEmail, verifyEmailToken } from "@/lib/assistant/clientAuth";
 import { anthropicApiKeyFor } from "@/lib/assistant/anthropicKey";
@@ -40,6 +42,7 @@ export type AssistantReport = { summary: string; sql: string; chart: ChartSpec |
 const CLIENT_PROMPT_CONFIG: Record<ClientSlug, { brand: string; schema: string; conventions: string }> = {
   deca: { brand: "Decathlon", schema: DECA_SCHEMA, conventions: DECA_CONVENTIONS },
   adecco: { brand: "Adecco", schema: ADECCO_SCHEMA, conventions: ADECCO_CONVENTIONS },
+  cumbres: { brand: "Cumbres Chocolates", schema: CUMBRES_SCHEMA, conventions: CUMBRES_CONVENTIONS },
 };
 
 function systemPromptFor(client: ClientSlug): string {
