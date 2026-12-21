@@ -17,7 +17,7 @@ export type CumbresCuentaActual = {
 
 export async function getCuentaActual(): Promise<CumbresCuentaActual | null> {
   const rows = await queryReport<CumbresCuentaActual>(
-    `select to_char(ts, 'YYYY-MM-DD"T"HH24:MI:SS') ts, seguidores, seguidos, cant_posts
+    `select to_char(ts, 'YYYY-MM-DD"T"HH24:MI:SS') ts, seguidores::int seguidores, seguidos::int seguidos, cant_posts::int cant_posts
      from gold_instagram_cumbres_cuenta
      order by ts desc nulls last
      limit 1`,
@@ -101,7 +101,8 @@ export type CumbresPostRow = {
 export async function getPostsRecientes(limit: number): Promise<CumbresPostRow[]> {
   return queryReport<CumbresPostRow>(
     `select media_id, to_char(fecha_publicacion,'YYYY-MM-DD') fecha_publicacion, tipo, producto,
-       permalink, caption, likes, comentarios, alcance, interacciones_totales
+       permalink, caption,
+       likes::int likes, comentarios::int comentarios, alcance::int alcance, interacciones_totales::int interacciones_totales
      from gold_instagram_cumbres_posts
      order by fecha_publicacion desc
      limit $1`,
