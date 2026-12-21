@@ -199,30 +199,24 @@ const GOLD_CONFIG: Record<ClientSlug, ClientGoldConfig> = {
   // Fabric que llama directo a la Graph API de Meta, ver
   // Cumbres_IG_ingesta en MOSCU PROD) — no viene de una capa silver externa.
   // Vive en su propio Lakehouse (LH_Cumbres), schema "instagram".
+  //
+  // Solo insights/comentarios viajan por acá (una vez al día, igual que el
+  // resto de los clientes): cuenta/posts/posts_hist/stories las alimenta
+  // directo un job aparte cada 30 min (scripts/sync-cumbres-ig-live.ts), sin
+  // pasar por Fabric — si las sincronizáramos también desde acá, el
+  // "insertar nuevo y borrar todo lo viejo" de syncGoldTable pisaría cada
+  // noche lo que ese job fue acumulando durante el día. El notebook de
+  // Fabric las sigue cargando igual en su propio Lakehouse (sirve para
+  // cruzar info ahí), solo que esas 4 ya no se copian a Supabase desde acá.
   cumbres: {
-    tables: [
-      "gold_instagram_cumbres_cuenta",
-      "gold_instagram_cumbres_posts",
-      "gold_instagram_cumbres_posts_hist",
-      "gold_instagram_cumbres_insights",
-      "gold_instagram_cumbres_comentarios",
-      "gold_instagram_cumbres_stories",
-    ],
+    tables: ["gold_instagram_cumbres_insights", "gold_instagram_cumbres_comentarios"],
     schemaOverrides: {
-      gold_instagram_cumbres_cuenta: "instagram",
-      gold_instagram_cumbres_posts: "instagram",
-      gold_instagram_cumbres_posts_hist: "instagram",
       gold_instagram_cumbres_insights: "instagram",
       gold_instagram_cumbres_comentarios: "instagram",
-      gold_instagram_cumbres_stories: "instagram",
     },
     sourceTableOverrides: {
-      gold_instagram_cumbres_cuenta: "ig_cuenta_snapshot",
-      gold_instagram_cumbres_posts: "ig_posts_metricas",
-      gold_instagram_cumbres_posts_hist: "ig_posts_hist",
       gold_instagram_cumbres_insights: "ig_insights_diarios",
       gold_instagram_cumbres_comentarios: "ig_comentarios",
-      gold_instagram_cumbres_stories: "ig_stories",
     },
     // No hace falta selectColumnsOverrides: las armamos nosotros con tipos
     // limpios desde el vamos (ver CELDA 6 del notebook), sin el problema de
