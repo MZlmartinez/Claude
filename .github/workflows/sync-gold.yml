@@ -38,6 +38,8 @@ jobs:
           # script los saltea sin fallar mientras tanto (ver scripts/sync-gold.ts).
           FABRIC_SQL_ENDPOINT_ADECCO: ${{ secrets.FABRIC_SQL_ENDPOINT_ADECCO }}
           FABRIC_DATABASE_ADECCO: ${{ secrets.FABRIC_DATABASE_ADECCO }}
+          FABRIC_SQL_ENDPOINT_CUMBRES: ${{ secrets.FABRIC_SQL_ENDPOINT_CUMBRES }}
+          FABRIC_DATABASE_CUMBRES: ${{ secrets.FABRIC_DATABASE_CUMBRES }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           # Conexión directa a Postgres (no la API REST) — la necesita
