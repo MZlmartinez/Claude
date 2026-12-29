@@ -126,3 +126,121 @@ export async function syncGoldTables(
   );
   return Object.fromEntries(entries);
 }
+
+// Para tablas donde Fabric trae el estado "actual" por clave (posts por
+// media_id, stories por story_id): upsert por esa clave, nunca borra nada.
+// A diferencia de syncGoldTable, no hay paso de limpieza por synced_at —
+// necesario porque el job rápido (scripts/sync-cumbres-ig-live.ts) va
+// upserteando estas mismas tablas varias veces por hora; si este sync
+// diario borrara "lo viejo" por synced_at, se llevaría puesto todo lo que
+// ese job acumuló durante el día.
+export async function syncGoldTableUpsert(
+  pool: sql.ConnectionPool,
+  supabase: SupabaseClient,
+  client: ClientSlug,
+  table: string,
+  conflictColumn: string,
+): Promise<SyncResult> {
+  try {
+    const fabricRequest = pool.request();
+    const columns = sourceSelectColumns(client, table);
+    const select = columns ? columns.map((c) => `[${c}]`).join(", ") : "*";
+    const fabricTable = sourceTableName(client, table);
+    const query = `SELECT ${select} FROM ${sourceSchema(client, table)}.${fabricTable}`;
+
+    const fabricResult = await fabricRequest.query(query);
+    const fabricRows = fabricResult.recordset as Record<string, unknown>[];
+
+    if (fabricRows.length > 0) {
+      const rowsToUpsert = fabricRows.map((row) => renameColumns(table, row));
+      for (const batch of chunk(rowsToUpsert, INSERT_BATCH_SIZE)) {
+        const { error } = await supabase.from(table).upsert(batch, { onConflict: conflictColumn });
+        if (error) throw new Error(error.message);
+      }
+    }
+
+    return { rows: fabricRows.length };
+  } catch (error) {
+    return { rows: 0, error: String(error) };
+  }
+}
+
+export async function syncGoldTablesUpsert(
+  pool: sql.ConnectionPool,
+  supabase: SupabaseClient,
+  client: ClientSlug,
+  tables: Record<string, string>, // tabla -> columna de conflicto
+): Promise<Record<string, SyncResult>> {
+  const entries = await Promise.all(
+    Object.entries(tables).map(
+      async ([table, conflictColumn]) =>
+        [table, await syncGoldTableUpsert(pool, supabase, client, table, conflictColumn)] as const,
+    ),
+  );
+  return Object.fromEntries(entries);
+}
+
+// Para tablas puramente acumulativas sin clave natural de upsert (cuenta,
+// posts_hist: una fila nueva por corrida, nunca se pisan ni se actualizan)
+// — en vez de traer toda la historia de Fabric cada vez (que duplicaría lo
+// ya sincronizado, porque tampoco hay clave para un ON CONFLICT), solo pide
+// lo más nuevo que lo que ya tenemos en Supabase según `tsColumn`. Nunca
+// borra nada, por la misma razón que syncGoldTableUpsert.
+export async function syncGoldTableAppendSince(
+  pool: sql.ConnectionPool,
+  supabase: SupabaseClient,
+  client: ClientSlug,
+  table: string,
+  tsColumn: string,
+): Promise<SyncResult> {
+  try {
+    const { data: lastRow, error: lastError } = await supabase
+      .from(table)
+      .select(tsColumn)
+      .order(tsColumn, { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lastError) throw new Error(lastError.message);
+    const since = (lastRow as Record<string, unknown> | null)?.[tsColumn] as string | undefined;
+
+    const fabricRequest = pool.request();
+    const columns = sourceSelectColumns(client, table);
+    const select = columns ? columns.map((c) => `[${c}]`).join(", ") : "*";
+    const fabricTable = sourceTableName(client, table);
+    let query = `SELECT ${select} FROM ${sourceSchema(client, table)}.${fabricTable}`;
+    if (since) {
+      fabricRequest.input("since", sql.DateTime2, new Date(since));
+      query += ` WHERE [${tsColumn}] > @since`;
+    }
+
+    const fabricResult = await fabricRequest.query(query);
+    const fabricRows = fabricResult.recordset as Record<string, unknown>[];
+
+    if (fabricRows.length > 0) {
+      const rowsToInsert = fabricRows.map((row) => renameColumns(table, row));
+      for (const batch of chunk(rowsToInsert, INSERT_BATCH_SIZE)) {
+        const { error } = await supabase.from(table).insert(batch);
+        if (error) throw new Error(error.message);
+      }
+    }
+
+    return { rows: fabricRows.length };
+  } catch (error) {
+    return { rows: 0, error: String(error) };
+  }
+}
+
+export async function syncGoldTablesAppendSince(
+  pool: sql.ConnectionPool,
+  supabase: SupabaseClient,
+  client: ClientSlug,
+  tables: Record<string, string>, // tabla -> columna de timestamp
+): Promise<Record<string, SyncResult>> {
+  const entries = await Promise.all(
+    Object.entries(tables).map(
+      async ([table, tsColumn]) =>
+        [table, await syncGoldTableAppendSince(pool, supabase, client, table, tsColumn)] as const,
+    ),
+  );
+  return Object.fromEntries(entries);
+}

@@ -198,25 +198,45 @@ const GOLD_CONFIG: Record<ClientSlug, ClientGoldConfig> = {
   // y adecco, acá la tabla gold la armamos nosotros mismos (notebook en
   // Fabric que llama directo a la Graph API de Meta, ver
   // Cumbres_IG_ingesta en MOSCU PROD) — no viene de una capa silver externa.
-  // Vive en su propio Lakehouse (LH_Cumbres), schema "instagram".
+  // Vive en su propio Lakehouse (LH_Cumbres), schema "instagram". Nombres
+  // de tabla en Fabric según la propuesta de Ariel (ficha_licha_instagram_
+  // fabric.md, sección 4): ig_cuenta_snapshot, ig_posts_metricas,
+  // ig_posts_hist, ig_insights_diarios, ig_comentarios, ig_stories.
   //
-  // Solo insights/comentarios viajan por acá (una vez al día, igual que el
-  // resto de los clientes): cuenta/posts/posts_hist/stories las alimenta
-  // directo un job aparte cada 30 min (scripts/sync-cumbres-ig-live.ts), sin
-  // pasar por Fabric — si las sincronizáramos también desde acá, el
-  // "insertar nuevo y borrar todo lo viejo" de syncGoldTable pisaría cada
-  // noche lo que ese job fue acumulando durante el día. El notebook de
-  // Fabric las sigue cargando igual en su propio Lakehouse (sirve para
-  // cruzar info ahí), solo que esas 4 ya no se copian a Supabase desde acá.
+  // Las 6 tablas viajan acá, pero NO todas con el mismo modo de sync (ver
+  // UPSERT_TABLES_BY_CLIENT/APPEND_SINCE_TABLES_BY_CLIENT en
+  // scripts/sync-gold.ts): cuenta/posts/posts_hist/stories también las
+  // alimenta un job aparte cada hora, directo a la Graph API, sin pasar por
+  // Fabric (scripts/sync-cumbres-ig-live.ts) — el "insertar nuevo y borrar
+  // todo lo viejo" que usan insights/comentarios (syncGoldTable de toda la
+  // vida) pisaría cada noche lo que ese job fue acumulando durante el día,
+  // así que esas 4 usan upsert (posts/stories, por su clave) o
+  // "solo lo más nuevo que ya tenemos" (cuenta/posts_hist, sin clave
+  // natural) y nunca borran nada.
   cumbres: {
-    tables: ["gold_instagram_cumbres_insights", "gold_instagram_cumbres_comentarios"],
+    tables: [
+      "gold_instagram_cumbres_cuenta",
+      "gold_instagram_cumbres_posts",
+      "gold_instagram_cumbres_posts_hist",
+      "gold_instagram_cumbres_insights",
+      "gold_instagram_cumbres_comentarios",
+      "gold_instagram_cumbres_stories",
+    ],
     schemaOverrides: {
+      gold_instagram_cumbres_cuenta: "instagram",
+      gold_instagram_cumbres_posts: "instagram",
+      gold_instagram_cumbres_posts_hist: "instagram",
       gold_instagram_cumbres_insights: "instagram",
       gold_instagram_cumbres_comentarios: "instagram",
+      gold_instagram_cumbres_stories: "instagram",
     },
     sourceTableOverrides: {
+      gold_instagram_cumbres_cuenta: "ig_cuenta_snapshot",
+      gold_instagram_cumbres_posts: "ig_posts_metricas",
+      gold_instagram_cumbres_posts_hist: "ig_posts_hist",
       gold_instagram_cumbres_insights: "ig_insights_diarios",
       gold_instagram_cumbres_comentarios: "ig_comentarios",
+      gold_instagram_cumbres_stories: "ig_stories",
     },
     // No hace falta selectColumnsOverrides: las armamos nosotros con tipos
     // limpios desde el vamos (ver CELDA 6 del notebook), sin el problema de

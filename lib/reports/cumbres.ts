@@ -5,8 +5,10 @@ import { queryReport } from "@/lib/supabase/pg";
 // — por eso no hay un ClientSlug ni un objeto de filtros acá, a diferencia
 // de lib/reports/prensa.ts. Las tablas vienen de dos pipelines distintos
 // (ver lib/goldTables.ts y scripts/sync-cumbres-ig-live.ts): insights y
-// comentarios llegan una vez al día vía Fabric; cuenta/posts/posts_hist/
-// stories llegan cada hora directo de la Graph API.
+// comentarios llegan una vez al día vía Fabric (reemplazo completo);
+// cuenta/posts/posts_hist/stories llegan cada hora directo de la Graph API
+// y además una vez al día vía Fabric como refuerzo/backfill (upsert o
+// "solo lo más nuevo", sin pisar lo que acumuló el job horario).
 
 export type CumbresCuentaActual = {
   ts: string | null;

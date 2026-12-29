@@ -27,7 +27,12 @@ import { connectFabric } from "../lib/fabric";
 import { ensureFabricCapacityActive, pauseFabricCapacity } from "../lib/fabricCapacity";
 import { createAdminClient } from "../lib/supabase/admin";
 import { goldTablesFor, type ClientSlug } from "../lib/goldTables";
-import { syncGoldTables, type SyncResult } from "../lib/syncGold";
+import {
+  syncGoldTables,
+  syncGoldTablesUpsert,
+  syncGoldTablesAppendSince,
+  type SyncResult,
+} from "../lib/syncGold";
 import { refreshGrowthRollups } from "../lib/reports/growth";
 import { backfillCompetenciaSovMes } from "../lib/reports/prensa";
 
@@ -37,6 +42,27 @@ import { backfillCompetenciaSovMes } from "../lib/reports/prensa";
 // sin releer todo cada día). Hoy solo las tiene Decathlon.
 const BIG_TABLES_BY_CLIENT: Partial<Record<ClientSlug, readonly string[]>> = {
   deca: ["gold_shopify_sessions_by_referrer_master"],
+};
+
+// Tablas que ya alimenta un job aparte (upsert por su clave, varias veces
+// por hora) además del sync diario de Fabric: acá van con upsert por esa
+// misma clave, nunca con el borrado por synced_at de syncGoldTable — ver el
+// comentario en lib/goldTables.ts sobre Cumbres.
+const UPSERT_TABLES_BY_CLIENT: Partial<Record<ClientSlug, Record<string, string>>> = {
+  cumbres: {
+    gold_instagram_cumbres_posts: "media_id",
+    gold_instagram_cumbres_stories: "story_id",
+  },
+};
+
+// Tablas puramente acumulativas sin clave de upsert, alimentadas también
+// por ese mismo job aparte: acá solo se agrega lo más nuevo que lo que ya
+// hay en Supabase, nunca se borra nada.
+const APPEND_SINCE_TABLES_BY_CLIENT: Partial<Record<ClientSlug, Record<string, string>>> = {
+  cumbres: {
+    gold_instagram_cumbres_cuenta: "ts",
+    gold_instagram_cumbres_posts_hist: "ts",
+  },
 };
 
 const LOOKBACK_DAYS = 3;
@@ -78,17 +104,30 @@ async function syncClient(
 
   const allTables = goldTablesFor(config.slug);
   const bigTables = BIG_TABLES_BY_CLIENT[config.slug] ?? [];
-  const smallTables = allTables.filter((t) => !bigTables.includes(t));
+  const upsertTables = UPSERT_TABLES_BY_CLIENT[config.slug] ?? {};
+  const appendSinceTables = APPEND_SINCE_TABLES_BY_CLIENT[config.slug] ?? {};
+  const specialTables = new Set<string>([
+    ...bigTables,
+    ...Object.keys(upsertTables),
+    ...Object.keys(appendSinceTables),
+  ]);
+  const smallTables = allTables.filter((t) => !specialTables.has(t));
 
   const pool = await connectFabric(config.sqlEndpoint, config.database);
   try {
-    const [bigResults, smallResults] = await Promise.all([
+    const [bigResults, upsertResults, appendSinceResults, smallResults] = await Promise.all([
       bigTables.length
         ? syncGoldTables(pool, supabase, config.slug, [...bigTables], { from, to })
         : Promise.resolve({}),
+      Object.keys(upsertTables).length
+        ? syncGoldTablesUpsert(pool, supabase, config.slug, upsertTables)
+        : Promise.resolve({}),
+      Object.keys(appendSinceTables).length
+        ? syncGoldTablesAppendSince(pool, supabase, config.slug, appendSinceTables)
+        : Promise.resolve({}),
       syncGoldTables(pool, supabase, config.slug, [...smallTables]),
     ]);
-    return { ...bigResults, ...smallResults };
+    return { ...bigResults, ...upsertResults, ...appendSinceResults, ...smallResults };
   } finally {
     await pool.close();
   }
