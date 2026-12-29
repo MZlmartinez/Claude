@@ -35,6 +35,7 @@
     Prensa: "prensa",
     Performance: "performance",
     Cashflow: "cashflow",
+    Cumbres: "cumbres",
   };
 
   var lastProductos = null;

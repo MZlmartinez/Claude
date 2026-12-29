@@ -96,9 +96,27 @@ export default function CumbresDashboard({
 }: Props) {
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [page, setPage] = useState<PageId>("resumen");
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Avisa a Softr el alto real del contenido para que el iframe no quede
+  // recortado — mismo mecanismo que PrensaDashboard (postMessage con
+  // scrollHeight, recalculado con ResizeObserver y al cambiar de pestaña).
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const post = () => {
+      try {
+        window.parent?.postMessage({ source: "coolmetrics-report", height: el.scrollHeight }, "*");
+      } catch {}
+    };
+    post();
+    const observer = new ResizeObserver(post);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [page]);
 
   return (
-    <div className={`pr ${fontClassName}`} data-theme={theme}>
+    <div ref={rootRef} className={`pr ${fontClassName}`} data-theme={theme}>
       <div className="pr-wrap">
         <div className="pr-top">
           <div>
