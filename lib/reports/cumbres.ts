@@ -198,6 +198,69 @@ export async function getComentarios(dias: number, limit: number): Promise<Cumbr
   );
 }
 
+export type CumbresInsightsPunto = {
+  fecha: string;
+  alcance: number;
+  vistas: number;
+  interacciones: number;
+  seguidores_nuevos: number | null;
+};
+
+export async function getInsightsSerie(dias: number): Promise<CumbresInsightsPunto[]> {
+  return queryReport<CumbresInsightsPunto>(
+    `select fecha,
+       alcance::int alcance, vistas::int vistas, interacciones_totales::int interacciones,
+       seguidores_nuevos::int seguidores_nuevos
+     from gold_instagram_cumbres_insights
+     where fecha::date >= (now() - make_interval(days => $1))::date
+     order by fecha`,
+    [dias],
+  );
+}
+
+export type CumbresMomentoCelda = { dow: number; hora: number; n: number };
+
+// Publicaciones (posts + stories) por hora del día y día de la semana, en
+// horario de Buenos Aires — para el heatmap de "mejores momentos para
+// publicar" de la pestaña Momentos. dow sigue la convención de Postgres
+// (extract(dow ...)): 0 = domingo ... 6 = sábado.
+export async function getMomentosPublicacion(dias: number): Promise<CumbresMomentoCelda[]> {
+  return queryReport<CumbresMomentoCelda>(
+    `select
+       extract(dow from (fecha_publicacion at time zone 'America/Argentina/Buenos_Aires'))::int dow,
+       extract(hour from (fecha_publicacion at time zone 'America/Argentina/Buenos_Aires'))::int hora,
+       count(*)::int n
+     from (
+       select fecha_publicacion from gold_instagram_cumbres_posts
+       where fecha_publicacion >= now() - make_interval(days => $1)
+       union all
+       select fecha_publicacion from gold_instagram_cumbres_stories
+       where fecha_publicacion >= now() - make_interval(days => $1)
+     ) t
+     group by 1, 2`,
+    [dias],
+  );
+}
+
+export type CumbresPublicacionesDia = { fecha: string; n: number };
+
+export async function getPublicacionesPorDia(dias: number): Promise<CumbresPublicacionesDia[]> {
+  return queryReport<CumbresPublicacionesDia>(
+    `select to_char(date_trunc('day', fecha_publicacion at time zone 'America/Argentina/Buenos_Aires'), 'YYYY-MM-DD') fecha,
+       count(*)::int n
+     from (
+       select fecha_publicacion from gold_instagram_cumbres_posts
+       where fecha_publicacion >= now() - make_interval(days => $1)
+       union all
+       select fecha_publicacion from gold_instagram_cumbres_stories
+       where fecha_publicacion >= now() - make_interval(days => $1)
+     ) t
+     group by 1
+     order by 1`,
+    [dias],
+  );
+}
+
 export type CumbresRendimientoFormato = {
   categoria: string;
   n: number;
