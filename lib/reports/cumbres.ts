@@ -111,3 +111,125 @@ export async function getPostsRecientes(limit: number): Promise<CumbresPostRow[]
     [limit],
   );
 }
+
+// Para la pestaña Detalle (tabla ordenable con todas las publicaciones)
+// hace falta más que el resumen de CumbresPostRow: vistas/guardados/
+// compartidos y las métricas exclusivas de FEED.
+export type CumbresPostDetalle = {
+  media_id: string;
+  fecha_publicacion: string;
+  tipo: string | null;
+  producto: string | null;
+  permalink: string | null;
+  likes: number | null;
+  comentarios: number | null;
+  alcance: number | null;
+  vistas: number | null;
+  guardados: number | null;
+  compartidos: number | null;
+  interacciones_totales: number | null;
+  seguidores_ganados: number | null;
+  visitas_perfil: number | null;
+};
+
+export async function getPostsDetalle(dias: number): Promise<CumbresPostDetalle[]> {
+  return queryReport<CumbresPostDetalle>(
+    `select media_id, to_char(fecha_publicacion,'YYYY-MM-DD"T"HH24:MI:SS') fecha_publicacion, tipo, producto, permalink,
+       likes::int likes, comentarios::int comentarios, alcance::int alcance, vistas::int vistas,
+       guardados::int guardados, compartidos::int compartidos, interacciones_totales::int interacciones_totales,
+       seguidores_ganados::int seguidores_ganados, visitas_perfil::int visitas_perfil
+     from gold_instagram_cumbres_posts
+     where fecha_publicacion >= now() - make_interval(days => $1)
+     order by fecha_publicacion desc`,
+    [dias],
+  );
+}
+
+export type CumbresStoryRow = {
+  story_id: string;
+  fecha_publicacion: string;
+  tipo: string | null;
+  permalink: string | null;
+  alcance: number | null;
+  vistas: number | null;
+  respuestas: number | null;
+  compartidos: number | null;
+  toques_adelante: number | null;
+  toques_atras: number | null;
+  salidas: number | null;
+  visitas_perfil: number | null;
+  seguidores_nuevos: number | null;
+};
+
+export async function getStories(dias: number): Promise<CumbresStoryRow[]> {
+  return queryReport<CumbresStoryRow>(
+    `select story_id, to_char(fecha_publicacion,'YYYY-MM-DD"T"HH24:MI:SS') fecha_publicacion, tipo, permalink,
+       alcance::int alcance, vistas::int vistas, respuestas::int respuestas, compartidos::int compartidos,
+       toques_adelante::int toques_adelante, toques_atras::int toques_atras, salidas::int salidas,
+       visitas_perfil::int visitas_perfil, seguidores_nuevos::int seguidores_nuevos
+     from gold_instagram_cumbres_stories
+     where fecha_publicacion >= now() - make_interval(days => $1)
+     order by fecha_publicacion desc`,
+    [dias],
+  );
+}
+
+export type CumbresComentarioRow = {
+  comment_id: string;
+  media_id: string;
+  fecha: string;
+  usuario: string | null;
+  texto: string | null;
+  likes: number | null;
+  respuestas: number | null;
+};
+
+// `usuario` viene NULL en todas las filas hasta que Meta otorgue el
+// permiso instagram_manage_comments (ver conventions.ts) — la pestaña
+// Comunidad tiene que poder mostrar esto igual, sin usuario.
+export async function getComentarios(dias: number, limit: number): Promise<CumbresComentarioRow[]> {
+  return queryReport<CumbresComentarioRow>(
+    `select comment_id, media_id, fecha, usuario, texto, likes::int likes, respuestas::int respuestas
+     from gold_instagram_cumbres_comentarios
+     where fecha::timestamptz >= now() - make_interval(days => $1)
+     order by fecha::timestamptz desc
+     limit $2`,
+    [dias, limit],
+  );
+}
+
+export type CumbresRendimientoFormato = {
+  categoria: string;
+  n: number;
+  alcance_prom: number;
+  interacciones_prom: number;
+};
+
+// Comparación reels/carruseles/imágenes/stories que pide la pestaña
+// Contenido. La "interacción" de stories es respuestas + compartidos, no
+// toques/salidas (ver conventions.ts) — por eso no es un simple UNION de
+// interacciones_totales.
+export async function getRendimientoPorFormato(dias: number): Promise<CumbresRendimientoFormato[]> {
+  return queryReport<CumbresRendimientoFormato>(
+    `select categoria,
+       count(*)::int n,
+       coalesce(avg(alcance),0)::int alcance_prom,
+       coalesce(avg(interacciones),0)::int interacciones_prom
+     from (
+       select
+         case when producto = 'REELS' then 'Reels'
+              when tipo = 'CAROUSEL_ALBUM' then 'Carrusel'
+              else 'Imagen' end categoria,
+         alcance, coalesce(interacciones_totales,0) interacciones
+       from gold_instagram_cumbres_posts
+       where fecha_publicacion >= now() - make_interval(days => $1)
+       union all
+       select 'Story' categoria, alcance, coalesce(respuestas,0) + coalesce(compartidos,0) interacciones
+       from gold_instagram_cumbres_stories
+       where fecha_publicacion >= now() - make_interval(days => $1)
+     ) t
+     group by categoria
+     order by n desc`,
+    [dias],
+  );
+}
